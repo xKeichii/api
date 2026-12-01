@@ -3,7 +3,7 @@
   "info": {
     "title": "Express TypeScript API",
     "version": "1.0.0",
-    "description": "API rejestracji, logowania JWT, zarządzania sesją, profilu użytkownika oraz produktów."
+    "description": "API rejestracji, logowania JWT, zarządzania sesją, profilu użytkownika oraz produktów.\n\n## WebSocket (poza OpenAPI)\n\nSwagger UI nie obsługuje interaktywnego testowania WebSocket. Połączenie możesz przetestować w Postmanie: utwórz **WebSocket Request**, połącz się z `ws://localhost:8080/ws` (lokalnie) lub `wss://api.54-36-162-208.sslip.io/ws` (serwer), a następnie wyślij poniższą wiadomość jako tekst:\n\n```json\n{\"type\":\"long_task\",\"requestId\":\"test-1\"}\n```\n\nPo około 30 sekundach serwer odeśle:\n\n```json\n{\"type\":\"job_completed\",\"requestId\":\"test-1\",\"result\":{\"message\":\"Long-running job completed.\"}}\n```\n\n`requestId` służy do powiązania odpowiedzi z żądaniem."
   },
   "servers": [
     {
