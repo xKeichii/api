@@ -75,6 +75,24 @@ Set `SEED_USER_1_EMAIL`, `SEED_USER_1_PASSWORD`, `SEED_USER_1_DISPLAY_NAME`, and
 - `POST /api/products`, `PUT /api/products/:id`, and `DELETE /api/products/:id` require an administrator bearer token.
 - Products contain `name`, `description`, `price`, `addedAt`, and `quantity`. The database sets `addedAt` when a product is created.
 
+## WebSocket demo
+
+The WebSocket endpoint is available at `ws://localhost:8080/ws` (use `wss://` behind HTTPS). Send a text JSON message to start the simulated long-running job:
+
+```js
+const socket = new WebSocket('ws://localhost:8080/ws');
+socket.addEventListener('open', () => {
+  socket.send(JSON.stringify({ type: 'long_task', requestId: 'request-1' }));
+});
+socket.addEventListener('message', (event) => {
+  console.log(JSON.parse(event.data));
+});
+```
+
+After 30 seconds, the server sends `{ "type": "job_completed", "requestId": "request-1", "result": { "message": "Long-running job completed." } }`. Invalid requests receive a `{ "type": "error", "error": "..." }` message, and each connection can run only one job at a time. This demo endpoint is not authenticated.
+
+The delay uses `setTimeout`, which schedules a callback and returns control to Node.js immediately. It does not keep the JavaScript event loop busy, so the server can handle HTTP requests and other WebSocket clients while the timer is pending. Real asynchronous I/O should likewise use async APIs; CPU-intensive work would need a worker thread or separate job process so it does not block the event loop.
+
 Registration constraints: valid email, password of 8-72 UTF-8 bytes, and display name of 1-80 characters. The profile description is limited to 280 characters. Validation errors return `400`, duplicate email returns `409`, and invalid or revoked credentials return `401`.
 
 The JWT secret and database credentials are read from environment variables. Private `.env` files are excluded from version control; never put real credentials in an example env file or commit a private env file.
