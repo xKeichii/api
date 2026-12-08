@@ -11,6 +11,7 @@ services:
       DB_USER: ${DB_USER:?Set DB_USER in .env.remote}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.remote}
       DB_NAME: ${DB_NAME:?Set DB_NAME in .env.remote}
+      PRODUCT_REPORTS_DIR: /app/reports
       SEED_USER_1_EMAIL: ${SEED_USER_1_EMAIL:?Set SEED_USER_1_EMAIL in .env.remote}
       SEED_USER_1_PASSWORD: ${SEED_USER_1_PASSWORD:?Set SEED_USER_1_PASSWORD in .env.remote}
       SEED_USER_1_DISPLAY_NAME: ${SEED_USER_1_DISPLAY_NAME:?Set SEED_USER_1_DISPLAY_NAME in .env.remote}
@@ -19,3 +20,40 @@ services:
       SEED_USER_2_DISPLAY_NAME: ${SEED_USER_2_DISPLAY_NAME:?Set SEED_USER_2_DISPLAY_NAME in .env.remote}
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
+    volumes:
+      - product_reports:/app/reports
+
+  report-worker:
+    build:
+      context: .
+    command: ["npm", "run", "worker"]
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST_DOCKER:?Set DB_HOST_DOCKER in .env.remote}
+      DB_PORT: ${DB_PORT_DOCKER:-3306}
+      DB_USER: ${DB_USER:?Set DB_USER in .env.remote}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.remote}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in .env.remote}
+      REDIS_URL: redis://redis:6379
+      PRODUCT_REPORTS_DIR: /app/reports
+    volumes:
+      - product_reports:/app/reports
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  redis_data:
+  product_reports:
