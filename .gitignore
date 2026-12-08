@@ -6,3 +6,4 @@ dist/
 !.env.local.example
 !.env.remote.example
 coverage/
+reports/
