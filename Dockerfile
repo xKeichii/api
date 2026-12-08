@@ -21,6 +21,7 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/docs ./docs
 COPY migrations ./migrations
 
+RUN mkdir -p /app/reports && chown node:node /app/reports
 USER node
 EXPOSE 8080
 
