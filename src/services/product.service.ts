@@ -128,12 +128,30 @@ export async function getProduct(id: string): Promise<Product | null> {
 }
 
 export async function createProduct(input: ProductInput): Promise<Product> {
-  const [result] = await getDatabase().execute<ResultSetHeader>(
-    `INSERT INTO products (name, description, price, quantity)
-     VALUES (?, ?, ?, ?)`,
-    [input.name, input.description, input.price.toFixed(2), input.quantity],
-  );
-  const product = await getProduct(String(result.insertId));
+  const connection = await getDatabase().getConnection();
+  let productId: string;
+  try {
+    await connection.beginTransaction();
+    const [result] = await connection.execute<ResultSetHeader>(
+      `INSERT INTO products (name, description, price, quantity)
+       VALUES (?, ?, ?, ?)`,
+      [input.name, input.description, input.price.toFixed(2), input.quantity],
+    );
+    productId = String(result.insertId);
+    await connection.execute(
+      `INSERT INTO product_additions (product_id, added_at)
+       SELECT id, added_at FROM products WHERE id = ?`,
+      [productId],
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const product = await getProduct(productId);
   if (!product) {
     throw new Error('Created product could not be loaded from the database.');
   }
