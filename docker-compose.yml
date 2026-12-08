@@ -11,6 +11,7 @@ services:
       DB_USER: ${DB_USER:?Set DB_USER in .env.local}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.local}
       DB_NAME: ${DB_NAME:?Set DB_NAME in .env.local}
+      PRODUCT_REPORTS_DIR: /app/reports
       SEED_USER_1_EMAIL: ${SEED_USER_1_EMAIL:-demo1@example.com}
       SEED_USER_1_PASSWORD: ${SEED_USER_1_PASSWORD:-DemoUser1!2026}
       SEED_USER_1_DISPLAY_NAME: ${SEED_USER_1_DISPLAY_NAME:-Demo User 1}
@@ -19,9 +20,44 @@ services:
       SEED_USER_2_DISPLAY_NAME: ${SEED_USER_2_DISPLAY_NAME:-Demo User 2}
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
+    volumes:
+      - product_reports:/app/reports
     depends_on:
       mariadb:
         condition: service_healthy
+
+  report-worker:
+    build:
+      context: .
+    command: ["npm", "run", "worker"]
+    restart: unless-stopped
+    environment:
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:?Set DB_USER in .env.local}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.local}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in .env.local}
+      REDIS_URL: redis://redis:6379
+      PRODUCT_REPORTS_DIR: /app/reports
+    volumes:
+      - product_reports:/app/reports
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   mariadb:
     image: mariadb:11.4
@@ -44,3 +80,5 @@ services:
 
 volumes:
   mariadb_data:
+  redis_data:
+  product_reports:
