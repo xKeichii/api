@@ -261,6 +261,18 @@ Wyślij wszystkie pola `name`, `description`, `price` i `quantity` w body, w tak
 
 Odpowiedź `204 No Content` oznacza powodzenie. Nieistniejący produkt zwraca `404`.
 
+## Raporty produktów
+
+Raport dzienny jest generowany o 00:05 czasu `Europe/Warsaw` za poprzedni dzień kalendarzowy. Zawiera liczbę utworzonych tego dnia rekordów produktów, również tych później usuniętych. Nie sumuje wartości `quantity`.
+
+### Pobranie raportu PDF
+
+**Metoda i URL:** `GET http://localhost:8080/api/reports/2026-12-07/download`
+
+**Headers:** `Authorization: Bearer <token>` administratora
+
+Podaj datę w formacie `YYYY-MM-DD`. Odpowiedź `200 OK` zawiera plik PDF. Raport, który jeszcze nie został wygenerowany lub nie istnieje, zwraca `404`.
+
 ## Walidacja i błędy
 
 - E-mail musi mieć poprawny format; jest zapisywany małymi literami.
