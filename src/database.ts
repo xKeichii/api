@@ -1,17 +1,17 @@
 import mysql from 'mysql2/promise';
-import { getConfig } from './config.js';
+import { getDatabaseConfig } from './config.js';
 
 let pool: mysql.Pool | undefined;
 
 export function getDatabase(): mysql.Pool {
   if (!pool) {
-    const config = getConfig();
+    const config = getDatabaseConfig();
     pool = mysql.createPool({
-      host: config.database.host,
-      port: config.database.port,
-      user: config.database.user,
-      password: config.database.password,
-      database: config.database.name,
+      host: config.host,
+      port: config.port,
+      user: config.user,
+      password: config.password,
+      database: config.name,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
