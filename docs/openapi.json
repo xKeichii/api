@@ -33,6 +33,10 @@
     {
       "name": "Products",
       "description": "Publiczny katalog produktów i administracyjne zarządzanie produktami"
+    },
+    {
+      "name": "Reports",
+      "description": "Administracyjne pobieranie dziennych raportów produktowych"
     }
   ],
   "paths": {
@@ -338,6 +342,69 @@
           },
           "404": {
             "description": "Nie znaleziono produktu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/reports/{date}/download": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "downloadDailyProductReport",
+        "summary": "Pobiera dzienny raport produktów jako PDF",
+        "description": "Raport zawiera liczbę produktów utworzonych w danym dniu kalendarzowym w strefie Europe/Warsaw. Wymaga uprawnień administratora.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "description": "Data raportu w formacie YYYY-MM-DD.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-07"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plik PDF z dziennym raportem produktów.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Nie znaleziono raportu dla podanej daty.",
             "content": {
               "application/json": {
                 "schema": {
