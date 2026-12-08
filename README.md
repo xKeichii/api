@@ -39,7 +39,7 @@ Copy-Item .env.local.example .env.local
 docker compose --env-file .env.local up --build
 ```
 
-This starts the API and a local MariaDB container. At startup, the API applies numbered SQL files from `migrations/` that are not recorded in `schema_migrations`, then creates the two configured seed users if they do not already exist. Migration files that have been applied must not be edited or removed; add a new, higher-numbered file for each schema change. The database data persists in the `mariadb_data` volume. The API is available at `http://localhost:8080`, and MariaDB is available to host tools on port `3307` by default. Stop the containers with `docker compose down`; this keeps database data. To delete the local database data as well, use `docker compose down -v`.
+This starts the API, a local MariaDB container, Redis, and the report worker. At startup, the API applies numbered SQL files from `migrations/` that are not recorded in `schema_migrations`, then creates the two configured seed users if they do not already exist. Migration files that have been applied must not be edited or removed; add a new, higher-numbered file for each schema change. MariaDB, Redis, and generated reports persist in Docker volumes. The API is available at `http://localhost:8080`, and MariaDB is available to host tools on port `3307` by default. Stop the containers with `docker compose down`; this keeps persistent data. To delete the local database, Redis, and report files as well, use `docker compose down -v`.
 
 The `.env.local.example` credentials are only for local development. Change them before use outside your machine. Never commit `.env.local` or use production database credentials in a local test stack.
 
@@ -53,7 +53,7 @@ Copy-Item .env.remote.example .env.remote
 docker compose --env-file .env.remote -f docker-compose.remote.yml up --build
 ```
 
-The API applies pending migrations to the remote database on startup. The API container then uses the same database and data as your server. Ensure its firewall and database grants permit connections from your Docker host. Do not expose the database publicly just to make Docker connect; use a private network or VPN where possible. The local Compose setup creates a separate database with separate data; it does not copy or synchronize the server database.
+The API and report worker apply pending migrations to the remote database on startup. The API container then uses the same database and data as your server. Redis and report files run in local Docker containers and are persisted in local Docker volumes. Ensure the database firewall and grants permit connections from your Docker host. Do not expose the database publicly just to make Docker connect; use a private network or VPN where possible. The local Compose setup creates a separate database with separate data; it does not copy or synchronize the server database.
 
 Set `SEED_USER_1_EMAIL`, `SEED_USER_1_PASSWORD`, `SEED_USER_1_DISPLAY_NAME`, and the matching `SEED_USER_2_*` values in `.env.remote` to create two initial accounts. Use unique passwords; these accounts are added only once, and later startups do not reset their passwords.
 
@@ -74,6 +74,16 @@ Set `SEED_USER_1_EMAIL`, `SEED_USER_1_PASSWORD`, `SEED_USER_1_DISPLAY_NAME`, and
 - `GET /api/products/:id` publicly returns a product.
 - `POST /api/products`, `PUT /api/products/:id`, and `DELETE /api/products/:id` require an administrator bearer token.
 - Products contain `name`, `description`, `price`, `addedAt`, and `quantity`. The database sets `addedAt` when a product is created.
+
+## Daily product reports
+
+The worker creates a PDF report for the previous calendar day in `Europe/Warsaw`, every day at 00:05. It counts product records created that day, including products later deleted from the catalog. Existing products are backfilled into the product-addition history when migration `006_daily_product_reports.sql` runs. The PDF and report metadata are retained for download.
+
+- `GET /api/reports/YYYY-MM-DD/download` downloads the report for that date and requires an administrator bearer token.
+- For example: `GET /api/reports/2026-12-07/download`.
+- The report counts product records, not the sum of their stock `quantity`.
+
+In Docker Compose, Redis and the worker start automatically. For a direct local Node.js setup, run Redis, provide `REDIS_URL` if it is not `redis://127.0.0.1:6379`, and start the API and `npm run worker:dev` in separate terminals. `PRODUCT_REPORTS_DIR` optionally overrides the report storage directory (default: `reports`).
 
 ## WebSocket demo
 
@@ -100,8 +110,10 @@ The JWT secret and database credentials are read from environment variables. Pri
 ## Scripts
 
 - `npm run dev` starts the API with reload on changes.
+- `npm run worker:dev` starts the scheduled report worker with reload on changes.
 - `npm run build` compiles TypeScript into `dist/`.
 - `npm start` runs the compiled API.
+- `npm run worker` runs the compiled report worker.
 - `npm test` runs the API tests.
 
 ## Structure
@@ -114,6 +126,7 @@ src/
 	middleware/    auth, logging, not-found, and error handling
 	routes/        API route definitions
 	services/      application logic and database access
+	workers/       BullMQ background workers
 	types/         shared application types
 migrations/     MariaDB schema
 ```
