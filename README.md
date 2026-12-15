@@ -79,6 +79,7 @@ Set `SEED_USER_1_EMAIL`, `SEED_USER_1_PASSWORD`, `SEED_USER_1_DISPLAY_NAME`, and
 
 The worker creates a PDF report for the previous calendar day in `Europe/Warsaw`, every day at 00:05. It counts product records created that day, including products later deleted from the catalog. Existing products are backfilled into the product-addition history when migration `006_daily_product_reports.sql` runs. The PDF and report metadata are retained for download.
 
+- `GET /api/reports` lists generated reports, newest first, and requires an administrator bearer token. Optional `page` and `limit` parameters paginate the results; `limit` is capped at 100. Each item includes a relative `downloadUrl`.
 - `GET /api/reports/YYYY-MM-DD/download` downloads the report for that date and requires an administrator bearer token.
 - For example: `GET /api/reports/2026-12-07/download`.
 - The report counts product records, not the sum of their stock `quantity`.
