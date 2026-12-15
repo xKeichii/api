@@ -86,6 +86,12 @@ The worker creates a PDF report for the previous calendar day in `Europe/Warsaw`
 
 In Docker Compose, Redis and the worker start automatically. For a direct local Node.js setup, run Redis, provide `REDIS_URL` if it is not `redis://127.0.0.1:6379`, and start the API and `npm run worker:dev` in separate terminals. `PRODUCT_REPORTS_DIR` optionally overrides the report storage directory (default: `reports`).
 
+## Inactive account cleanup
+
+The worker checks for inactive non-admin accounts every Monday at 03:00 in `Europe/Warsaw`, using a dedicated BullMQ queue and worker inside the existing worker process. Accounts inactive for at least 14 days are eligible for deletion; active authenticated API requests, successful logins, and refresh-token use update `last_activity_at`. Migration `007_add_last_activity_at.sql` initializes existing accounts to the migration time, giving them a 14-day grace period. Configured seed accounts and administrators are never deleted.
+
+Cleanup runs in dry-run mode by default (`ACCOUNT_CLEANUP_DRY_RUN=true`) and logs how many accounts would be deleted without removing them. Review this output first; set `ACCOUNT_CLEANUP_DRY_RUN=false` in the private environment file to enable deletion, then recreate the worker container. Deletion is permanent; it also removes the account's authentication sessions.
+
 ## WebSocket demo
 
 The WebSocket endpoint is available at `ws://localhost:8080/ws` (use `wss://` behind HTTPS). Send a text JSON message to start the simulated long-running job:
