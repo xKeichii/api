@@ -356,6 +356,113 @@
         }
       }
     },
+    "/reports": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "listDailyProductReports",
+        "summary": "Pobiera listę wygenerowanych raportów",
+        "description": "Zwraca raporty od najnowszego. Wymaga uprawnień administratora.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stronicowana lista wygenerowanych raportów.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "page",
+                    "limit",
+                    "total"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "reportDate",
+                          "totalProducts",
+                          "generatedAt",
+                          "downloadUrl"
+                        ],
+                        "properties": {
+                          "reportDate": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "totalProducts": {
+                            "type": "string"
+                          },
+                          "generatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "downloadUrl": {
+                            "type": "string",
+                            "format": "uri-reference",
+                            "example": "/api/reports/2026-12-14/download"
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/reports/{date}/download": {
       "get": {
         "tags": [
