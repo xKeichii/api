@@ -265,6 +265,30 @@ Odpowiedź `204 No Content` oznacza powodzenie. Nieistniejący produkt zwraca `4
 
 Raport dzienny jest generowany o 00:05 czasu `Europe/Warsaw` za poprzedni dzień kalendarzowy. Zawiera liczbę utworzonych tego dnia rekordów produktów, również tych później usuniętych. Nie sumuje wartości `quantity`.
 
+### Lista raportów
+
+**Metoda i URL:** `GET http://localhost:8080/api/reports?page=1&limit=20`
+
+**Headers:** `Authorization: Bearer <token>` administratora
+
+Parametry `page` i `limit` są opcjonalne. Domyślne wartości to `1` i `20`; `limit` może wynosić maksymalnie `100`. Odpowiedź `200 OK` zawiera raporty od najnowszego wraz z względnym adresem do pobrania PDF-u:
+
+```json
+{
+  "items": [
+    {
+      "reportDate": "2026-12-14",
+      "totalProducts": "5",
+      "generatedAt": "2026-12-15T07:05:00.000Z",
+      "downloadUrl": "/api/reports/2026-12-14/download"
+    }
+  ],
+  "page": 1,
+  "limit": 20,
+  "total": 1
+}
+```
+
 ### Pobranie raportu PDF
 
 **Metoda i URL:** `GET http://localhost:8080/api/reports/2026-12-07/download`
