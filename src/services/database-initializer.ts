@@ -32,8 +32,8 @@ export async function initializeDatabase(): Promise<void> {
   const passwordHashes = await Promise.all(seedUsers.map(({ password }) => bcrypt.hash(password, 12)));
 
   await database.execute(
-    `INSERT IGNORE INTO users (email, password_hash, display_name)
-     VALUES (?, ?, ?), (?, ?, ?)`,
+    `INSERT IGNORE INTO users (email, password_hash, display_name, last_activity_at)
+     VALUES (?, ?, ?, UTC_TIMESTAMP()), (?, ?, ?, UTC_TIMESTAMP())`,
     [
       seedUsers[0].email,
       passwordHashes[0],
