@@ -64,6 +64,19 @@ function createRefreshToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
+async function recordUserActivity(userId: string, throttle = false): Promise<void> {
+  const query = throttle
+    ? `UPDATE users
+       SET last_activity_at = IF(
+         last_activity_at <= UTC_TIMESTAMP() - INTERVAL 15 MINUTE,
+         UTC_TIMESTAMP(),
+         last_activity_at
+       )
+       WHERE id = ?`
+    : 'UPDATE users SET last_activity_at = UTC_TIMESTAMP() WHERE id = ?';
+  await getDatabase().execute(query, [userId]);
+}
+
 export async function registerUser(input: {
   email: string;
   password: string;
@@ -73,7 +86,8 @@ export async function registerUser(input: {
 
   try {
     const [result] = await getDatabase().execute<ResultSetHeader>(
-      'INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)',
+      `INSERT INTO users (email, password_hash, display_name, last_activity_at)
+       VALUES (?, ?, ?, UTC_TIMESTAMP())`,
       [input.email, passwordHash, input.displayName],
     );
     return {
@@ -107,6 +121,7 @@ export async function loginUser(email: string, password: string) {
     'INSERT INTO auth_sessions (id, user_id, expires_at, refresh_token_hash) VALUES (?, ?, ?, ?)',
     [sessionId, user.id, refreshExpiresAt, hashRefreshToken(refreshToken)],
   );
+  await recordUserActivity(user.id);
 
   return {
     token,
@@ -148,6 +163,7 @@ export async function refreshUserSession(refreshToken: string) {
   if (result.affectedRows !== 1) {
     throw new HttpError(401, 'Refresh token jest nieprawidłowy lub wygasł.');
   }
+  await recordUserActivity(session.user_id);
 
   const expiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
   return {
@@ -175,6 +191,7 @@ export async function findActiveSessionRole(userId: string, sessionId: string): 
   if (role !== 'user' && role !== 'admin') {
     throw new Error(`Unsupported user role "${role}" in the database.`);
   }
+  await recordUserActivity(userId, true);
   return role;
 }
 
