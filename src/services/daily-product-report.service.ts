@@ -14,8 +14,9 @@ interface ProductCountRow extends RowDataPacket {
 }
 
 interface DailyProductReportRow extends RowDataPacket {
-  report_date: string;
+  report_date: Date | string;
   total_products: number | string;
+  generated_at: Date | string;
 }
 
 export interface DailyProductReport {
@@ -23,6 +24,13 @@ export interface DailyProductReport {
   totalProducts: string;
   fileName: string;
   filePath: string;
+}
+
+export interface DailyProductReportListItem {
+  reportDate: string;
+  totalProducts: string;
+  generatedAt: string;
+  downloadUrl: string;
 }
 
 function getReportFileName(reportDate: string): string {
@@ -122,5 +130,46 @@ export async function findDailyProductReport(reportDate: string): Promise<DailyP
     totalProducts: String(row.total_products),
     fileName,
     filePath,
+  };
+}
+
+export async function listDailyProductReports(page: number, limit: number) {
+  const offset = (page - 1) * limit;
+  const [rows] = await getDatabase().execute<DailyProductReportRow[]>(
+    `SELECT report_date, total_products, generated_at
+     FROM daily_product_reports
+     ORDER BY report_date DESC
+     LIMIT ? OFFSET ?`,
+    [limit, offset],
+  );
+  const [countRows] = await getDatabase().execute<ProductCountRow[]>(
+    'SELECT COUNT(*) AS total FROM daily_product_reports',
+  );
+
+  const items: DailyProductReportListItem[] = rows.map((row) => {
+    const reportDate = row.report_date instanceof Date
+      ? row.report_date.toISOString().slice(0, 10)
+      : row.report_date.slice(0, 10);
+    const generatedAt = row.generated_at instanceof Date
+      ? row.generated_at.toISOString()
+      : new Date(
+        row.generated_at.includes('T')
+          ? row.generated_at
+          : `${row.generated_at.replace(' ', 'T')}Z`,
+      ).toISOString();
+
+    return {
+      reportDate,
+      totalProducts: String(row.total_products),
+      generatedAt,
+      downloadUrl: `/api/reports/${reportDate}/download`,
+    };
+  });
+
+  return {
+    items,
+    page,
+    limit,
+    total: Number(countRows[0]?.total ?? 0),
   };
 }
