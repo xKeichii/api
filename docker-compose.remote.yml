@@ -36,6 +36,9 @@ services:
       DB_NAME: ${DB_NAME:?Set DB_NAME in .env.remote}
       REDIS_URL: redis://redis:6379
       PRODUCT_REPORTS_DIR: /app/reports
+      ACCOUNT_CLEANUP_DRY_RUN: ${ACCOUNT_CLEANUP_DRY_RUN:-true}
+      SEED_USER_1_EMAIL: ${SEED_USER_1_EMAIL:?Set SEED_USER_1_EMAIL in .env.remote}
+      SEED_USER_2_EMAIL: ${SEED_USER_2_EMAIL:?Set SEED_USER_2_EMAIL in .env.remote}
     volumes:
       - product_reports:/app/reports
     depends_on:
