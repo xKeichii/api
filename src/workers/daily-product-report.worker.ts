@@ -3,30 +3,54 @@ import { Queue, Worker } from 'bullmq';
 import { getProductReportsDirectory } from '../config.js';
 import { getDatabase } from '../database.js';
 import { generateDailyProductReport } from '../services/daily-product-report.service.js';
+import { cleanupInactiveAccounts } from '../services/inactive-account-cleanup.service.js';
 import { getPreviousLocalDate, REPORT_TIME_ZONE } from '../services/report-date.js';
 import { runMigrations } from '../services/database-migrations.js';
 import { createRedisConnection } from '../queues/redis-connection.js';
 
-const queueName = 'daily-product-reports';
-const schedulerId = 'daily-product-reports-warsaw';
-const jobName = 'generate-daily-product-report';
-const schedulePattern = '5 0 * * *';
+const reportQueueName = 'daily-product-reports';
+const reportSchedulerId = 'daily-product-reports-warsaw';
+const reportJobName = 'generate-daily-product-report';
+const reportSchedulePattern = '5 0 * * *';
+const accountCleanupQueueName = 'inactive-account-cleanup';
+const accountCleanupJobName = 'cleanup-inactive-accounts';
+const accountCleanupSchedulerId = 'inactive-account-cleanup-weekly';
+const accountCleanupSchedulePattern = '0 3 * * 1';
 
 async function start(): Promise<void> {
   getProductReportsDirectory();
   await runMigrations(getDatabase());
 
-  const queueConnection = createRedisConnection();
-  const workerConnection = createRedisConnection();
-  const queue = new Queue(queueName, { connection: queueConnection });
-  let worker: Worker | undefined;
+  const reportQueueConnection = createRedisConnection();
+  const reportWorkerConnection = createRedisConnection();
+  const cleanupQueueConnection = createRedisConnection();
+  const cleanupWorkerConnection = createRedisConnection();
+  const reportQueue = new Queue(reportQueueName, { connection: reportQueueConnection });
+  const cleanupQueue = new Queue(accountCleanupQueueName, { connection: cleanupQueueConnection });
+  let reportWorker: Worker | undefined;
+  let cleanupWorker: Worker | undefined;
 
   try {
-    await queue.upsertJobScheduler(
-      schedulerId,
-      { pattern: schedulePattern, tz: REPORT_TIME_ZONE },
+    await reportQueue.removeJobScheduler(accountCleanupSchedulerId);
+    await reportQueue.upsertJobScheduler(
+      reportSchedulerId,
+      { pattern: reportSchedulePattern, tz: REPORT_TIME_ZONE },
       {
-        name: jobName,
+        name: reportJobName,
+        data: {},
+        opts: {
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 30_000 },
+          removeOnComplete: { count: 100 },
+          removeOnFail: { count: 1000 },
+        },
+      },
+    );
+    await cleanupQueue.upsertJobScheduler(
+      accountCleanupSchedulerId,
+      { pattern: accountCleanupSchedulePattern, tz: REPORT_TIME_ZONE },
+      {
+        name: accountCleanupJobName,
         data: {},
         opts: {
           attempts: 5,
@@ -37,9 +61,9 @@ async function start(): Promise<void> {
       },
     );
 
-    worker = new Worker(queueName, async (job) => {
-      if (job.name !== jobName) {
-        throw new Error(`Unsupported job "${job.name}" in queue "${queueName}".`);
+    reportWorker = new Worker(reportQueueName, async (job) => {
+      if (job.name !== reportJobName) {
+        throw new Error(`Unsupported job "${job.name}" in queue "${reportQueueName}".`);
       }
 
       const scheduledAt = job.opts.prevMillis;
@@ -51,17 +75,39 @@ async function start(): Promise<void> {
       const report = await generateDailyProductReport(reportDate);
       console.log(`Generated product report for ${report.reportDate}: ${report.totalProducts} products.`);
       return { reportDate: report.reportDate, totalProducts: report.totalProducts };
-    }, { connection: workerConnection, concurrency: 1 });
+    }, { connection: reportWorkerConnection, concurrency: 1 });
+    cleanupWorker = new Worker(accountCleanupQueueName, async (job) => {
+      if (job.name !== accountCleanupJobName) {
+        throw new Error(`Unsupported job "${job.name}" in queue "${accountCleanupQueueName}".`);
+      }
 
-    worker.on('failed', (job, error) => {
+      const result = await cleanupInactiveAccounts();
+      console.log(
+        result.dryRun
+          ? `Inactive account cleanup dry run: ${result.candidates} accounts would be deleted.`
+          : `Inactive account cleanup deleted ${result.deleted} accounts.`,
+      );
+      return result;
+    }, { connection: cleanupWorkerConnection, concurrency: 1 });
+
+    reportWorker.on('failed', (job, error) => {
       console.error(`Daily product report job ${job?.id ?? 'unknown'} failed:`, error);
     });
-    worker.on('error', (error) => {
+    reportWorker.on('error', (error) => {
       console.error('Daily product report worker error:', error);
     });
+    cleanupWorker.on('failed', (job, error) => {
+      console.error(`Inactive account cleanup job ${job?.id ?? 'unknown'} failed:`, error);
+    });
+    cleanupWorker.on('error', (error) => {
+      console.error('Inactive account cleanup worker error:', error);
+    });
 
-    await worker.waitUntilReady();
-    console.log(`Daily product report worker scheduled for ${schedulePattern} ${REPORT_TIME_ZONE}.`);
+    await Promise.all([reportWorker.waitUntilReady(), cleanupWorker.waitUntilReady()]);
+    console.log(`Daily product report worker scheduled for ${reportSchedulePattern} ${REPORT_TIME_ZONE}.`);
+    console.log(
+      `Inactive account cleanup worker scheduled for ${accountCleanupSchedulePattern} ${REPORT_TIME_ZONE}.`,
+    );
 
     let shuttingDown = false;
     const shutdown = async () => {
@@ -70,9 +116,17 @@ async function start(): Promise<void> {
       }
       shuttingDown = true;
       try {
-        await worker?.close();
-        await queue.close();
-        await Promise.all([queueConnection.quit(), workerConnection.quit(), getDatabase().end()]);
+        await Promise.all([
+          reportWorker?.close(),
+          cleanupWorker?.close(),
+          reportQueue.close(),
+          cleanupQueue.close(),
+          reportQueueConnection.quit(),
+          reportWorkerConnection.quit(),
+          cleanupQueueConnection.quit(),
+          cleanupWorkerConnection.quit(),
+          getDatabase().end(),
+        ]);
       } catch (error) {
         console.error('Daily product report worker shutdown failed:', error);
         process.exitCode = 1;
@@ -83,10 +137,14 @@ async function start(): Promise<void> {
     process.once('SIGTERM', () => void shutdown());
   } catch (error) {
     await Promise.allSettled([
-      worker?.close(),
-      queue.close(),
-      queueConnection.quit(),
-      workerConnection.quit(),
+      reportWorker?.close(),
+      cleanupWorker?.close(),
+      reportQueue.close(),
+      cleanupQueue.close(),
+      reportQueueConnection.quit(),
+      reportWorkerConnection.quit(),
+      cleanupQueueConnection.quit(),
+      cleanupWorkerConnection.quit(),
       getDatabase().end(),
     ]);
     throw error;
